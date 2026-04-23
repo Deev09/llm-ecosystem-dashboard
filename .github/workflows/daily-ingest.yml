@@ -1,0 +1,21 @@
+name: Daily Ingest
+
+on:
+  schedule:
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger deployed ingest endpoint
+        env:
+          INGEST_URL: ${{ secrets.INGEST_URL }}
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+        run: |
+          if [ -z "$INGEST_URL" ]; then
+            echo "INGEST_URL not set — skipping. Set repo secrets INGEST_URL and (optional) INGEST_SECRET after deploying."
+            exit 0
+          fi
+          curl -fsS -H "Authorization: Bearer $INGEST_SECRET" "$INGEST_URL" | tee /dev/stderr
