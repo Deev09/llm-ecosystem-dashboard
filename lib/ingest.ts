@@ -127,6 +127,7 @@ export async function runIngest(options: IngestOptions = {}): Promise<IngestResu
           capabilities: p.capabilities ? JSON.parse(p.capabilities) : [],
         }))
       );
+      console.log(`clustering: input=${recent.length} papers, output=${clusters.length} clusters`);
       const now = new Date().toISOString();
       for (const c of clusters) {
         const clusterId = `${runId}_${c.id || crypto.randomUUID().slice(0, 8)}`;
