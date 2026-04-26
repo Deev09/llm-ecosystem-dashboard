@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { fetchArxiv } from "./scrapers/arxiv";
 import { fetchHuggingFace } from "./scrapers/huggingface";
+import { filterRelevant } from "./scrapers/relevance";
 import { getSummarizer } from "./summarizer";
 import {
   upsertPaper,
@@ -47,11 +48,15 @@ export async function runIngest(options: IngestOptions = {}): Promise<IngestResu
   let clustersCreated = 0;
 
   try {
-    // 1. Scrape ArXiv
-    const arxivPapers = await fetchArxiv({
-      sinceHours: options.sinceHours ?? 48,
+    // 1. Scrape ArXiv + drop non-LLM noise
+    const allArxivPapers = await fetchArxiv({
+      sinceHours: options.sinceHours ?? 96,
       maxResults: options.maxPapers ?? 80,
     });
+    const { kept: arxivPapers, dropped } = filterRelevant(allArxivPapers);
+    if (dropped > 0) {
+      console.log(`relevance filter: kept ${arxivPapers.length}, dropped ${dropped}`);
+    }
     const fetchedAt = new Date().toISOString();
     for (const p of arxivPapers) {
       upsertPaper({

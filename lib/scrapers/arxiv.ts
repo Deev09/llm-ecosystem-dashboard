@@ -15,6 +15,31 @@ export type ArxivPaper = {
 const ARXIV_API = "http://export.arxiv.org/api/query";
 const DEFAULT_CATEGORIES = ["cs.CL", "cs.LG", "cs.AI"];
 
+async function fetchWithRetry(url: string, attempts = 4): Promise<string> {
+  let lastErr: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(url, {
+        headers: { "User-Agent": "llm-ecosystem-dashboard/0.1" },
+      });
+      if (res.status === 429 || res.status === 503) {
+        const wait = 3000 * Math.pow(2, i);
+        await new Promise((r) => setTimeout(r, wait));
+        continue;
+      }
+      if (!res.ok) {
+        throw new Error(`ArXiv fetch failed: ${res.status} ${res.statusText}`);
+      }
+      return await res.text();
+    } catch (err) {
+      lastErr = err;
+      if (i === attempts - 1) break;
+      await new Promise((r) => setTimeout(r, 3000 * Math.pow(2, i)));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("ArXiv fetch failed after retries");
+}
+
 export async function fetchArxiv(options: {
   categories?: string[];
   maxResults?: number;
@@ -22,16 +47,12 @@ export async function fetchArxiv(options: {
 } = {}): Promise<ArxivPaper[]> {
   const categories = options.categories ?? DEFAULT_CATEGORIES;
   const maxResults = options.maxResults ?? 80;
-  const sinceHours = options.sinceHours ?? 48;
+  const sinceHours = options.sinceHours ?? 96;
 
   const query = categories.map((c) => `cat:${c}`).join("+OR+");
   const url = `${ARXIV_API}?search_query=${query}&sortBy=submittedDate&sortOrder=descending&max_results=${maxResults}`;
 
-  const res = await fetch(url, { headers: { "User-Agent": "llm-ecosystem-dashboard/0.1" } });
-  if (!res.ok) {
-    throw new Error(`ArXiv fetch failed: ${res.status} ${res.statusText}`);
-  }
-  const xml = await res.text();
+  const xml = await fetchWithRetry(url);
 
   const parser = new XMLParser({
     ignoreAttributes: false,
